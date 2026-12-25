@@ -2,46 +2,58 @@
 
 Start, watch and control the coding agents on your computer from your phone.
 
-**Status:** early development. The laptop service works from the terminal. The encrypted relay and the Android app come next.
+**Status:** early development. It works on one Wi-Fi network with Expo Go. Not ready for other people yet.
 
 ## How it fits together
 
 ```
 Android app  <-- encrypted -->  Relay  <-- encrypted -->  Laptop service --> coding agents
- (planned)                    (planned)                     (laptop/)
+  (app/)                       (relay/)                     (laptop/)
 ```
 
-- Each agent runs in its own tmux terminal, so it keeps going if Butler restarts, and you can open the same session at your desk.
-- Claude Code reports its own state through hooks. Butler takes no screenshots.
-- Task history stays on your computer. The API is a private socket that only your user account can open.
+- **Agents** run in their own tmux terminals, so they keep going if Butler restarts, and you can open the same session at your desk. Claude Code reports its own state through hooks. Butler takes no screenshots.
+- **The relay** only passes messages along. Both sides connect out to it, so no router ports need opening.
+- **`shared/`** holds the protocol and the encryption that both ends use.
 
-## Laptop service
+## Try it
 
-Needs Linux, Node 24+, tmux and [Claude Code](https://claude.com/claude-code).
+You need Linux, Node 24+, tmux, [Claude Code](https://claude.com/claude-code), and [Expo Go](https://expo.dev/go) on an Android phone on the same Wi-Fi.
 
 ```bash
-cd laptop
-npm link                     # adds the `butler` command
-butler daemon                # leave this running
+npm install
+npm run relay                # terminal 1: prints this computer's ws:// address
+npx butler daemon            # terminal 2
+npm run app                  # terminal 3: scan its QR code with Expo Go
+npx butler pair --relay ws://<address>:8787   # terminal 4: scan this one inside the Butler app
 ```
 
-In another terminal:
+Stop the computer from suspending while you are away, or the phone cannot reach it. A locked screen is fine.
+
+From the terminal you can do the same things:
 
 ```bash
-butler start --dir ~/my-project "finish the login page"
-butler list                  # working, needs_input, idle, exited or stopped
-butler show <id>             # see its screen
-butler send <id> "now add tests"
-butler key <id> Enter        # answer an approval
-butler stop <id>
+npx butler start --dir ~/my-project "finish the login page"
+npx butler list              # working, needs_input, idle, exited or stopped
+npx butler send <id> "now add tests"
+npx butler attach <id>       # open the agent's terminal
+npx butler help
 ```
 
-`butler start --agent command "npm test"` runs any shell command the same way.
+## Using it away from home
+
+Run the relay (`npm run relay`, port set by `PORT`) on a server behind HTTPS, then pair again with `--relay wss://your-server`. `GET /health` answers `ok`. Use `wss://` on the internet: messages are encrypted either way, but plain `ws://` shows others which computer you are talking to.
+
+## Security
+
+- **A paired phone can run anything on your computer as you.** Remove a lost one with `npx butler phones` and `npx butler unpair <id>`.
+- A pairing code works once, for 10 minutes. It is swapped for a key that only that phone and the computer hold.
+- Every connection makes new keys (X25519, HKDF, XChaCha20-Poly1305). The relay cannot read, change, repeat or reorder messages. It can see when you connect, from where, and how much you send.
+- Task history and phone keys stay on the computer, in files only your user account can open. The phone keeps its key in Android's encrypted storage.
+- The protocol is our own combination of standard parts and has not been audited.
 
 ## Development
 
 ```bash
-npm install
 npm run typecheck
 npm test
 ```

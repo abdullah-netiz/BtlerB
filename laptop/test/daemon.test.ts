@@ -4,10 +4,10 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import type { Task } from '@butler/shared';
 import { call, events } from '../src/client.ts';
 import { runDaemon } from '../src/daemon.ts';
 import { getPaths, type Paths } from '../src/paths.ts';
-import type { Task } from '../src/types.ts';
 
 let home: string;
 let paths: Paths;

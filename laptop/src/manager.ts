@@ -2,10 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
+import { isFinished, type Key, KEYS, type Task } from '@butler/shared';
 import { getAgent } from './agents/index.ts';
 import type { Store } from './store.ts';
-import { KEYS, type Key, type Tmux } from './tmux.ts';
-import { isFinished, type Task, UserError } from './types.ts';
+import type { Tmux } from './tmux.ts';
+import { UserError } from './types.ts';
 
 /** Owns the task lifecycle. Emits 'task' with the new Task on every change. */
 export class Manager extends EventEmitter<{ task: [Task] }> {

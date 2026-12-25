@@ -1,0 +1,10 @@
+{
+  "name": "@butler/relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Passes encrypted messages between phones and laptops",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node src/main.ts" },
+  "dependencies": { "ws": "^8.23.4" }
+}

@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { homedir } from 'node:os';
+import type { Task } from '@butler/shared';
 import type { Manager } from './manager.ts';
-import { type Task, UserError } from './types.ts';
+import type { Remote } from './remote.ts';
+import { str, UserError } from './types.ts';
 
 const MAX_BODY = 4 * 1024 * 1024; // hook events can include whole files
 
@@ -23,14 +25,8 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   return body as Record<string, unknown>;
 }
 
-function str(body: Record<string, unknown>, name: string, fallback?: string): string {
-  const value = body[name] ?? fallback;
-  if (typeof value !== 'string') throw new UserError(`"${name}" must be text`);
-  return value;
-}
-
 /** HTTP API. It has no login: only ever listen on a socket private to the user. */
-export function createApi(manager: Manager): Server {
+export function createApi(manager: Manager, remote: Remote): Server {
   async function route(req: IncomingMessage): Promise<unknown> {
     const url = new URL(req.url ?? '/', 'http://butler');
     const [root, id, action, extra] = url.pathname.split('/').filter(Boolean);
@@ -59,6 +55,14 @@ export function createApi(manager: Manager): Server {
         if (is('POST', 'stop')) return manager.stop(id);
         if (is('POST', 'event')) return manager.handleEvent(id, await readJson(req));
       }
+    }
+    if (root === 'pair' && !id && is('POST')) {
+      const body = await readJson(req);
+      return remote.pair(body.relay === undefined ? undefined : str(body, 'relay'));
+    }
+    if (root === 'phones' && !extra) {
+      if (!id && is('GET')) return remote.status();
+      if (id && is('POST', 'unpair')) return remote.unpair(id);
     }
     throw new UserError('Not found', 404);
   }

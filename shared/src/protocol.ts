@@ -1,0 +1,62 @@
+export type TaskState =
+  | 'starting'
+  | 'working'
+  | 'needs_input' // blocked on a question or an approval
+  | 'idle' // finished its turn, ready for the next prompt
+  | 'exited' // the agent's process ended by itself
+  | 'stopped'; // ended by the user, or its terminal disappeared
+
+export interface Task {
+  id: string;
+  agent: string;
+  prompt: string;
+  cwd: string;
+  state: TaskState;
+  /** Latest human-readable note, such as the agent's last reply. */
+  detail: string;
+  exitCode: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export const isFinished = (state: TaskState) => state === 'exited' || state === 'stopped';
+
+export const KEYS = [
+  'Enter', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Tab', 'BTab', 'Space', 'BSpace', 'C-c',
+  '1', '2', '3', '4', '5', '6', '7', '8', '9', 'y', 'n',
+] as const;
+export type Key = (typeof KEYS)[number];
+
+export interface Folder {
+  path: string;
+  parent: string | null;
+  folders: string[];
+}
+
+/** What a phone can ask a computer to do. `pair` is the only one allowed before pairing. */
+export interface Methods {
+  pair: { params: { name: string }; result: { id: string; key: string; computer: string } };
+  list: { params: Record<string, never>; result: Task[] };
+  start: { params: { agent: string; prompt: string; cwd: string }; result: Task };
+  send: { params: { id: string; text: string }; result: null };
+  press: { params: { id: string; key: Key }; result: null };
+  stop: { params: { id: string }; result: Task };
+  /** Sends the screen now, then again on every change. A null id ends it. */
+  watch: { params: { id: string | null }; result: { screen: string | null } };
+  folders: { params: { path?: string }; result: Folder };
+}
+export type Method = keyof Methods;
+
+/** Encrypted messages between phone and computer. */
+export type Request = { n: number; method: string; params: Record<string, unknown> };
+export type Event = { event: 'task'; task: Task } | { event: 'screen'; id: string; screen: string };
+export type Response = { n: number; result: unknown } | { n: number; error: string };
+
+/** Unencrypted messages between the relay and a computer. `c` numbers a phone's connection. */
+export type RelayToHost = { t: 'ready' | 'beat' } | { t: 'open' | 'close'; c: number } | { t: 'data'; c: number; d: string };
+export type HostToRelay = { t: 'data'; c: number; d: string } | { t: 'close'; c: number };
+
+/** WebSocket close codes. */
+export const CLOSE = { badRequest: 4000, rejected: 4003, computerOffline: 4004, busy: 4008, replaced: 4009 } as const;
+
+export const MAX_MESSAGE = 1024 * 1024;

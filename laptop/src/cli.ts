@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import type { Task } from '@butler/shared';
+import QRCode from 'qrcode';
 import { call, events } from './client.ts';
 import { runDaemon } from './daemon.ts';
 import { getPaths } from './paths.ts';
-import type { Task } from './types.ts';
+import type { Remote } from './remote.ts';
 
 const HELP = `butler - run and control coding agents on this computer
 
@@ -18,7 +20,11 @@ const HELP = `butler - run and control coding agents on this computer
   butler send <id> <message>          send a prompt or a reply
   butler key <id> <key>               press a key, such as Enter, Escape or 1
   butler stop <id>                    end a task
-  butler attach <id>                  open it in this terminal (Ctrl-b d to leave)`;
+  butler attach <id>                  open it in this terminal (Ctrl-b d to leave)
+
+  butler pair [--relay <address>]     show a code to connect a phone
+  butler phones                       list connected phones
+  butler unpair <phone id>            remove a phone's access`;
 
 const line = (task: Task) =>
   [
@@ -95,6 +101,24 @@ async function main([name, ...args]: string[]): Promise<void> {
       process.exitCode = spawnSync('tmux', ['-S', paths.tmux, 'attach', '-t', `=${id}`], { stdio: 'inherit', env }).status ?? 1;
       return;
     }
+    case 'pair': {
+      const { values } = parseArgs({ args, options: { relay: { type: 'string' } } });
+      const { code, relay } = await call<{ code: string; relay: string }>(paths.api, 'POST', '/pair', values);
+      console.log(await QRCode.toString(code, { type: 'terminal', small: true, errorCorrectionLevel: 'L' }));
+      console.log(`Scan this with the Butler app, or paste this code into it:\n\n${code}\n`);
+      console.log(`Relay: ${relay}. The code works once, for 10 minutes.`);
+      return console.log('Whoever uses it can run anything on this computer as you, so keep it to yourself.');
+    }
+    case 'phones': {
+      const { relay, connected, devices } = await call<ReturnType<Remote['status']>>(paths.api, 'GET', '/phones');
+      if (devices.length === 0) return console.log('No phones yet. Add one with: butler pair');
+      console.log(`Relay ${relay}: ${connected ? 'connected' : 'not connected, retrying'}`);
+      const seen = (time: number | null) => (time ? new Date(time).toLocaleString() : 'never');
+      return console.log(devices.map(({ id, name, lastSeenAt }) => `${id}  ${name}  last seen ${seen(lastSeenAt)}`).join('\n'));
+    }
+    case 'unpair':
+      await call(paths.api, 'POST', `/phones/${encodeURIComponent(need(args[0], 'phone id'))}/unpair`);
+      return console.log('Removed. That phone can no longer connect.');
     default:
       throw new Error(`Unknown command "${name}". See: butler help`);
   }

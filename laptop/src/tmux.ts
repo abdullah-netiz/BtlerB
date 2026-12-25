@@ -1,15 +1,10 @@
 import { execFile, spawn } from 'node:child_process';
+import type { Key } from '@butler/shared';
 
 export interface PaneStatus {
   dead: boolean;
   exitCode: number | null;
 }
-
-export const KEYS = [
-  'Enter', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Tab', 'BTab', 'Space', 'BSpace', 'C-c',
-  '1', '2', '3', '4', '5', '6', '7', '8', '9', 'y', 'n',
-] as const;
-export type Key = (typeof KEYS)[number];
 
 // Set by a Claude Code session that happens to launch the daemon. Agents must not inherit them.
 const LEAKY_ENV = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'TMUX', 'TMUX_PANE'];

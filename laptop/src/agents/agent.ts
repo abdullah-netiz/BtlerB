@@ -1,4 +1,4 @@
-import type { TaskState } from '../types.ts';
+import type { TaskState } from '@butler/shared';
 
 export interface StateUpdate {
   state: TaskState;

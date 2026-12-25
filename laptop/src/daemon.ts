@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { call } from './client.ts';
 import { Manager } from './manager.ts';
 import type { Paths } from './paths.ts';
+import { Remote } from './remote.ts';
 import { createApi } from './server.ts';
 import { Store } from './store.ts';
 import { Tmux } from './tmux.ts';
@@ -21,7 +22,8 @@ export async function runDaemon(paths: Paths, pollMs = 1000): Promise<() => Prom
   const store = new Store(paths.db);
   chmodSync(paths.db, 0o600);
   const manager = new Manager(store, new Tmux(paths.tmux), hook);
-  const server = createApi(manager);
+  const remote = new Remote(store, manager);
+  const server = createApi(manager, remote);
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(paths.api, resolve);
@@ -45,6 +47,7 @@ export async function runDaemon(paths: Paths, pollMs = 1000): Promise<() => Prom
     closed = true;
     clearTimeout(timer);
     await polling;
+    remote.close();
     const done = new Promise((resolve) => server.close(resolve));
     server.closeAllConnections();
     await done;

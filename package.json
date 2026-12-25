@@ -1,0 +1,13 @@
+{
+  "name": "butler",
+  "private": true,
+  "workspaces": ["shared", "relay", "laptop", "app"],
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "relay": "node relay/src/main.ts",
+    "app": "npm start --workspace app",
+    "test": "node --test shared/test/*.test.ts relay/test/*.test.ts laptop/test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p app"
+  },
+  "devDependencies": { "@types/node": "^24", "@types/qrcode": "^1.5.5", "@types/ws": "^8" }
+}
