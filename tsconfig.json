@@ -17,6 +17,7 @@
     "shared",
     "relay",
     "laptop/src",
-    "laptop/test"
+    "laptop/test",
+    "app/test"
   ]
 }
