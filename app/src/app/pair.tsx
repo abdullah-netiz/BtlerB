@@ -1,6 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useButler } from '../butler';
 import { color, font } from '../theme';
 import { Button, ErrorText, Header } from '../ui';
@@ -37,9 +38,9 @@ export default function Pair() {
   }
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+    <View style={styles.fill}>
       <Header title="Connect your computer" subtitle="You only do this once" />
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView bottomOffset={90} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Text style={styles.text}>On your computer, with Butler running, type:</Text>
         <Text style={styles.command} selectable>butler pair</Text>
         <Text style={styles.text}>Then scan the code it shows.</Text>
@@ -57,8 +58,8 @@ export default function Pair() {
           accessibilityLabel="Pairing code" autoCapitalize="none" autoCorrect={false} editable={!busy}
         />
         <Button kind="quiet" label="Connect with this code" disabled={busy || !code.trim()} onPress={() => void connect(code)} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   );
 }
 

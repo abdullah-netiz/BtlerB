@@ -3,6 +3,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ButlerProvider, useButler } from '../butler';
 import { color } from '../theme';
@@ -29,9 +30,11 @@ export default function Layout() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <ButlerProvider>
-        <Screens />
-      </ButlerProvider>
+      <KeyboardProvider>
+        <ButlerProvider>
+          <Screens />
+        </ButlerProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }
