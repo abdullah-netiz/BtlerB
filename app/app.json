@@ -30,6 +30,12 @@
         }
       ]
     ],
-    "scheme": "butler"
+    "scheme": "butler",
+    "extra": {
+      "eas": {
+        "projectId": "af16671d-88a0-43bd-93fb-3d79eb9a18c3"
+      }
+    },
+    "owner": "abdy00"
   }
 }

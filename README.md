@@ -2,7 +2,7 @@
 
 Start, watch and control the coding agents on your computer from your phone.
 
-**Status:** early development. It works on one Wi-Fi network with Expo Go. Not ready for other people yet.
+**Status:** early development. It works over the internet through a temporary address. Not ready for other people yet.
 
 ## How it fits together
 
@@ -49,9 +49,28 @@ npx butler browser https://github.com   # sign in, then close the window
 
 Agents can then act as you on that site, so only sign in where you are comfortable with that. One task can use the browser at a time.
 
-## Using it away from home
+## Start by itself, and work from anywhere
 
-Run the relay (`npm run relay`, port set by `PORT`) on a server behind HTTPS, then pair again with `--relay wss://your-server`. `GET /health` answers `ok`. Use `wss://` on the internet: messages are encrypted either way, but plain `ws://` shows others which computer you are talking to.
+With [cloudflared](https://github.com/cloudflare/cloudflared/releases) installed, this runs Butler, a relay and a tunnel in the background, now and at every login (it needs systemd):
+
+```bash
+npx butler autostart --tunnel
+npx butler pair              # the code contains the tunnel's address
+```
+
+Stop `butler daemon` and `npm run relay` in other terminals first. Restarting Butler leaves running agents alone. `npx butler autostart off` undoes it, and `journalctl --user -u butler` shows the log.
+
+**The tunnel's address changes when it restarts**, such as after a reboot. Phones must then be paired again, at the computer. For a permanent address, run the relay (`npm run relay`, port set by `PORT`) on a server behind HTTPS, use `npx butler autostart` without `--tunnel`, and pair with `--relay wss://your-server`. `GET /health` answers `ok`.
+
+Use `wss://` on the internet: messages are encrypted either way, but plain `ws://` shows others which computer you are talking to.
+
+## Installable app
+
+```bash
+cd app && npx eas-cli build --platform android --profile apk
+```
+
+This uploads the code to [Expo](https://expo.dev), which builds an APK. Unlike Expo Go, the installed app only connects to `wss://` relays.
 
 ## Security
 

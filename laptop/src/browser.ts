@@ -16,8 +16,8 @@ export interface BrowserTools {
   output: string;
 }
 
-export function findBrowser(path = process.env.PATH ?? ''): string | undefined {
-  for (const name of BROWSERS) {
+export function findProgram(names: string[], path = process.env.PATH ?? ''): string | undefined {
+  for (const name of names) {
     for (const folder of path.split(delimiter)) {
       try {
         accessSync(join(folder, name), constants.X_OK);
@@ -32,7 +32,7 @@ export function findBrowser(path = process.env.PATH ?? ''): string | undefined {
 
 /** A hidden browser, so it also works while the screen is locked. Undefined if none is installed. */
 export function browserTools(paths: Paths): BrowserTools | undefined {
-  const browser = findBrowser();
+  const browser = findProgram(BROWSERS);
   if (!browser) return undefined;
   mkdirSync(paths.browserOutput, { recursive: true, mode: 0o700 });
   return {
@@ -64,7 +64,7 @@ function inUse(profile: string): boolean {
 
 /** Opens Butler's browser in a normal window, for signing in to websites. Resolves when it closes. */
 export function openBrowser(paths: Paths, url?: string): Promise<void> {
-  const browser = findBrowser();
+  const browser = findProgram(BROWSERS);
   if (!browser) throw new UserError('Install Google Chrome or Chromium first');
   if (inUse(paths.browserProfile)) throw new UserError('Butler’s browser is in use. Close its window, or wait 2 minutes after a task last used it.');
   mkdirSync(paths.browserProfile, { recursive: true, mode: 0o700 });
