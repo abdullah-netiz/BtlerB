@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@butler/shared": "*",
+    "@playwright/mcp": "0.0.88",
     "qrcode": "^1.5.4"
   }
 }

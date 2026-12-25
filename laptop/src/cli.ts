@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Task } from '@butler/shared';
 import QRCode from 'qrcode';
+import { openBrowser } from './browser.ts';
 import { call, events } from './client.ts';
 import { runDaemon } from './daemon.ts';
 import { getPaths } from './paths.ts';
@@ -24,7 +25,9 @@ const HELP = `butler - run and control coding agents on this computer
 
   butler pair [--relay <address>]     show a code to connect a phone
   butler phones                       list connected phones
-  butler unpair <phone id>            remove a phone's access`;
+  butler unpair <phone id>            remove a phone's access
+
+  butler browser [address]            open the agents' browser, to sign in to websites`;
 
 const line = (task: Task) =>
   [
@@ -116,6 +119,9 @@ async function main([name, ...args]: string[]): Promise<void> {
       const seen = (time: number | null) => (time ? new Date(time).toLocaleString() : 'never');
       return console.log(devices.map(({ id, name, lastSeenAt }) => `${id}  ${name}  last seen ${seen(lastSeenAt)}`).join('\n'));
     }
+    case 'browser':
+      console.log('This is the browser your agents use. Sign in to the websites they need, then close the window.');
+      return openBrowser(paths, args[0]);
     case 'unpair':
       await call(paths.api, 'POST', `/phones/${encodeURIComponent(need(args[0], 'phone id'))}/unpair`);
       return console.log('Removed. That phone can no longer connect.');

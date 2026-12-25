@@ -39,6 +39,16 @@ npx butler attach <id>       # open the agent's terminal
 npx butler help
 ```
 
+## Websites
+
+Agents get their own browser, using Google Chrome or Chromium. It is hidden, so it also works while the screen is locked, and it is separate from your everyday browser. To let agents use a site you have an account on, sign in once:
+
+```bash
+npx butler browser https://github.com   # sign in, then close the window
+```
+
+Agents can then act as you on that site, so only sign in where you are comfortable with that. One task can use the browser at a time.
+
 ## Using it away from home
 
 Run the relay (`npm run relay`, port set by `PORT`) on a server behind HTTPS, then pair again with `--relay wss://your-server`. `GET /health` answers `ok`. Use `wss://` on the internet: messages are encrypted either way, but plain `ws://` shows others which computer you are talking to.

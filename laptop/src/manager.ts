@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { isFinished, type Key, KEYS, type Task } from '@butler/shared';
+import type { Launch } from './agents/agent.ts';
 import { getAgent } from './agents/index.ts';
 import type { Store } from './store.ts';
 import type { Tmux } from './tmux.ts';
@@ -12,14 +13,14 @@ import { UserError } from './types.ts';
 export class Manager extends EventEmitter<{ task: [Task] }> {
   private readonly store: Store;
   private readonly tmux: Tmux;
-  private readonly hookCommand: (taskId: string) => string;
+  private readonly launch: (taskId: string) => Launch;
   private readonly startupMs: number;
 
-  constructor(store: Store, tmux: Tmux, hookCommand: (taskId: string) => string, startupMs = 8000) {
+  constructor(store: Store, tmux: Tmux, launch: (taskId: string) => Launch, startupMs = 8000) {
     super();
     this.store = store;
     this.tmux = tmux;
-    this.hookCommand = hookCommand;
+    this.launch = launch;
     this.startupMs = startupMs;
   }
 
@@ -51,7 +52,7 @@ export class Manager extends EventEmitter<{ task: [Task] }> {
     // Saved first, because the agent can report an event before tmux returns.
     this.store.save(task);
     try {
-      await this.tmux.start(task.id, task.cwd, agent.command(task.prompt, this.hookCommand(task.id)));
+      await this.tmux.start(task.id, task.cwd, agent.command(task.prompt, this.launch(task.id)));
     } catch (error) {
       this.update(task.id, { state: 'stopped', detail: `Could not start: ${(error as Error).message}` });
       throw error;

@@ -68,10 +68,7 @@ export function ButlerProvider({ children }: { children: ReactNode }) {
     });
     client.current = current;
     const appState = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') return;
-      // Android may have frozen the connection in the background. Asking for something finds out.
-      if (current.status === 'online') current.call('list', {}).then(setTasks, () => {});
-      else current.retryNow();
+      if (state === 'active') current.check();
     });
     return () => {
       appState.remove();

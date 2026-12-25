@@ -36,6 +36,8 @@ export interface Folder {
 /** What a phone can ask a computer to do. `pair` is the only one allowed before pairing. */
 export interface Methods {
   pair: { params: { name: string }; result: { id: string; key: string; computer: string } };
+  /** Finds out whether the connection still works. */
+  ping: { params: Record<string, never>; result: null };
   list: { params: Record<string, never>; result: Task[] };
   start: { params: { agent: string; prompt: string; cwd: string }; result: Task };
   send: { params: { id: string; text: string }; result: null };

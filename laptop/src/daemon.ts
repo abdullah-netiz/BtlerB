@@ -1,5 +1,6 @@
 import { chmodSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { browserTools } from './browser.ts';
 import { call } from './client.ts';
 import { Manager } from './manager.ts';
 import type { Paths } from './paths.ts';
@@ -21,7 +22,7 @@ export async function runDaemon(paths: Paths, pollMs = 1000): Promise<() => Prom
 
   const store = new Store(paths.db);
   chmodSync(paths.db, 0o600);
-  const manager = new Manager(store, new Tmux(paths.tmux), hook);
+  const manager = new Manager(store, new Tmux(paths.tmux), (id) => ({ hookCommand: hook(id), browser: browserTools(paths) }));
   const remote = new Remote(store, manager);
   const server = createApi(manager, remote);
   await new Promise<void>((resolve, reject) => {

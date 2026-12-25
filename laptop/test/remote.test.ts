@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, connect as connectTcp, createServer as createTcp, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -127,4 +127,32 @@ test('the phone reconnects after the computer restarts', async () => {
   await client.call('list', {});
   assert.ok(statuses.includes('computer-offline'));
   client.close();
+});
+
+test('the phone notices a connection that silently died', async () => {
+  const credentials = await pair(await newCode(), 'Phone', random);
+  // Wi-Fi loss closes nothing: both ends stay open, but no data arrives.
+  const sockets: Socket[] = [];
+  let frozen = false;
+  const wifi = createTcp((phone) => {
+    const upstream = connectTcp(Number(new URL(relayUrl).port), '127.0.0.1');
+    sockets.push(phone, upstream);
+    for (const [from, to] of [[phone, upstream], [upstream, phone]] as const) {
+      from.on('data', (data) => !frozen && to.write(data));
+      from.on('error', () => {});
+    }
+  });
+  await once(wifi.listen(0, '127.0.0.1'), 'listening');
+  const relay = `ws://127.0.0.1:${(wifi.address() as AddressInfo).port}`;
+  const statuses: Status[] = [];
+  const client = new Client({ ...credentials, relay }, { random, checkMs: 100, answerMs: 200, onStatus: (s) => statuses.push(s) });
+  await until(() => client.status === 'online');
+  frozen = true;
+  await until(() => client.status !== 'online');
+  frozen = false;
+  await until(() => client.status === 'online');
+  await client.call('list', {});
+  client.close();
+  for (const socket of sockets) socket.destroy();
+  wifi.close();
 });

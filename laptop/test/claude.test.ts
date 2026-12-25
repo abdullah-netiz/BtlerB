@@ -3,7 +3,16 @@ import { test } from 'node:test';
 import { claude } from '../src/agents/claude.ts';
 
 test('a prompt that looks like an option stays a prompt', () => {
-  assert.deepEqual(claude.command('--help', 'hook').slice(-2), ['--', '--help']);
+  assert.deepEqual(claude.command('--help', { hookCommand: 'hook' }).slice(-2), ['--', '--help']);
+});
+
+test('gets browser tools only when there is a browser', () => {
+  const browser = { command: 'node', args: ['cli.js'], output: '/pages' };
+  const command = claude.command('hi', { hookCommand: 'hook', browser });
+  assert.deepEqual(JSON.parse(command[command.indexOf('--mcp-config') + 1]!).mcpServers.browser, { command: 'node', args: ['cli.js'] });
+  assert.deepEqual(JSON.parse(command[command.indexOf('--settings') + 1]!).permissions, { allow: ['Read(//pages/**)'] });
+  assert.deepEqual(command.slice(-2), ['--', 'hi']);
+  assert.ok(!claude.command('hi', { hookCommand: 'hook' }).includes('--mcp-config'));
 });
 
 test('events map to the right state', () => {

@@ -213,6 +213,7 @@ export class Remote {
       this.store.addDevice(device);
       return { id: device.id, key: device.key, computer: hostname() };
     },
+    ping: async () => null,
     list: async () => this.manager.list().slice(0, 50).map(clip),
     start: async (params) =>
       clip(await this.manager.start({ agent: str(params, 'agent'), prompt: str(params, 'prompt'), cwd: str(params, 'cwd') })),

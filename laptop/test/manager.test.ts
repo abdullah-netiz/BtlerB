@@ -11,7 +11,7 @@ test('an agent stuck at startup asks for input, then recovers', async () => {
     statuses: async () => new Map([...names].map((name) => [name, { dead: false, exitCode: null }])),
   } as unknown as Tmux;
   const store = new Store(':memory:');
-  const manager = new Manager(store, tmux, () => 'hook', -1);
+  const manager = new Manager(store, tmux, () => ({ hookCommand: 'hook' }), -1);
 
   const { id, state } = await manager.start({ agent: 'claude', prompt: 'hi', cwd: '/' });
   assert.equal(state, 'starting');

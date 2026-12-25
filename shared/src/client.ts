@@ -33,6 +33,9 @@ export type Status = 'connecting' | 'online' | 'computer-offline' | 'relay-offli
 
 interface Options {
   random: Random;
+  /** How often to check a quiet connection, and how long to wait for the answer. */
+  checkMs?: number;
+  answerMs?: number;
   onStatus?: (status: Status) => void;
   onEvent?: (event: Event) => void;
 }
@@ -54,16 +57,18 @@ export class Client {
   private next = 1;
   private failures = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private checks: ReturnType<typeof setInterval> | undefined;
   private closed = false;
 
   constructor(credentials: Credentials, options: Options) {
     this.credentials = credentials;
     this.options = options;
+    this.checks = setInterval(() => this.session && this.check(), options.checkMs ?? 20_000);
     this.connect();
   }
 
   /** Requests are never repeated by themselves: a prompt must not be sent twice. */
-  call<M extends Method>(method: M, params: Methods[M]['params']): Promise<Methods[M]['result']> {
+  call<M extends Method>(method: M, params: Methods[M]['params'], timeoutMs = 15_000): Promise<Methods[M]['result']> {
     const { socket, session } = this;
     if (!socket || !session) return Promise.reject(new Error('Not connected to your computer'));
     return new Promise((resolve, reject) => {
@@ -72,15 +77,21 @@ export class Client {
         this.pending.delete(n);
         reject(new Error('Your computer did not answer. Check the task before trying again.'));
         this.drop(socket, 'computer-offline');
-      }, 15_000);
+      }, timeoutMs);
       this.pending.set(n, { resolve, reject, timer });
       socket.send(session.encrypt({ n, method, params }));
     });
   }
 
-  /** Skips the wait before the next attempt, for example when the app is opened again. */
-  retryNow(): void {
-    if (this.closed || this.socket) return;
+  /**
+   * Makes sure the connection works, for example when the app is opened again. After Wi-Fi drops,
+   * a dead connection can look open for minutes, so the only way to know is to ask.
+   */
+  check(): void {
+    if (this.closed) return;
+    // No answer drops the connection, which starts a new one. Any answer will do, even an error.
+    if (this.session) return void this.call('ping', {}, this.options.answerMs ?? 6000).catch(() => {});
+    if (this.socket) return;
     clearTimeout(this.timer);
     this.failures = 0;
     this.connect();
@@ -88,6 +99,7 @@ export class Client {
 
   close(): void {
     this.closed = true;
+    clearInterval(this.checks);
     if (this.socket) this.drop(this.socket, 'connecting');
     clearTimeout(this.timer);
   }

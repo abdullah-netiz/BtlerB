@@ -6,6 +6,8 @@ export interface Paths {
   api: string;
   tmux: string;
   db: string;
+  browserProfile: string;
+  browserOutput: string;
 }
 
 /** BUTLER_HOME puts everything in one folder, which keeps tests isolated. */
@@ -19,5 +21,7 @@ export function getPaths(env: NodeJS.ProcessEnv = process.env): Paths {
     api: join(runtime, 'butler.sock'),
     tmux: join(runtime, 'tmux.sock'),
     db: join(state, 'butler.db'),
+    browserProfile: join(state, 'browser'),
+    browserOutput: join(state, 'browser-output'),
   };
 }
