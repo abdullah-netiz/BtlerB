@@ -8,13 +8,14 @@ import { call, events } from './client.ts';
 import { runDaemon } from './daemon.ts';
 import { getPaths } from './paths.ts';
 import type { Remote } from './remote.ts';
-import { disable, enable, tunnelAddress } from './service.ts';
+import { disable, enable, publicAddress } from './service.ts';
 
 const HELP = `butler - run and control coding agents on this computer
 
   butler daemon                       run the service in this terminal
-  butler autostart [--tunnel]         run it in the background, now and at every login
-      --tunnel                        also reachable from anywhere, through Cloudflare
+  butler autostart [options]          run it in the background, now and at every login
+      --tailscale                     reachable from anywhere, at a permanent address
+      --cloudflare                    the same without an account, but the address changes
   butler autostart off                undo that
   butler start [options] [prompt]     start an agent
       --agent claude|command          default: claude
@@ -28,7 +29,7 @@ const HELP = `butler - run and control coding agents on this computer
   butler attach <id>                  open it in this terminal (Ctrl-b d to leave)
 
   butler pair [--relay <address>]     show a code to connect a phone
-                                      (default: the tunnel, or the last relay)
+                                      (default: this computer, or the last relay)
   butler phones                       list connected phones
   butler unpair <phone id>            remove a phone's access
 
@@ -75,13 +76,14 @@ async function main([name, ...args]: string[]): Promise<void> {
       return;
     }
     case 'autostart': {
-      const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { tunnel: { type: 'boolean', default: false } } });
+      const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { tailscale: { type: 'boolean' }, cloudflare: { type: 'boolean' } } });
       if (positionals[0] === 'off') {
         disable();
         return console.log('Butler no longer starts by itself.');
       }
       if (positionals.length) throw new Error(`Unknown option "${positionals[0]}". See: butler help`);
-      enable(values.tunnel);
+      if (values.tailscale && values.cloudflare) throw new Error('Choose either --tailscale or --cloudflare');
+      enable(values.tailscale ? 'tailscale' : values.cloudflare ? 'cloudflare' : 'none');
       return console.log('Butler now runs in the background and starts when you log in. Connect a phone with: butler pair');
     }
     case 'start': {
@@ -121,7 +123,7 @@ async function main([name, ...args]: string[]): Promise<void> {
     }
     case 'pair': {
       const { values } = parseArgs({ args, options: { relay: { type: 'string' } } });
-      const { code, relay } = await call<{ code: string; relay: string }>(paths.api, 'POST', '/pair', { relay: values.relay ?? (await tunnelAddress()) });
+      const { code, relay } = await call<{ code: string; relay: string }>(paths.api, 'POST', '/pair', { relay: values.relay ?? (await publicAddress()) });
       console.log(await QRCode.toString(code, { type: 'terminal', small: true, errorCorrectionLevel: 'L' }));
       console.log(`Scan this with the Butler app, or paste this code into it:\n\n${code}\n`);
       console.log(`Relay: ${relay}. The code works once, for 10 minutes.`);

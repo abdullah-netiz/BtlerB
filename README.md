@@ -2,7 +2,7 @@
 
 Start, watch and control the coding agents on your computer from your phone.
 
-**Status:** early development. It works over the internet through a temporary address. Not ready for other people yet.
+**Status:** early development. It works over the internet through Tailscale. Not ready for other people yet.
 
 ## How it fits together
 
@@ -51,16 +51,24 @@ Agents can then act as you on that site, so only sign in where you are comfortab
 
 ## Start by itself, and work from anywhere
 
-With [cloudflared](https://github.com/cloudflare/cloudflared/releases) installed, this runs Butler, a relay and a tunnel in the background, now and at every login (it needs systemd):
+With [Tailscale](https://tailscale.com/download) installed and signed in, this runs Butler and a relay in the background, now and at every login (it needs systemd), at a permanent public address:
 
 ```bash
-npx butler autostart --tunnel
-npx butler pair              # the code contains the tunnel's address
+sudo tailscale set --operator=$USER   # once
+npx butler autostart --tailscale      # the first time, it may print a link to turn on Funnel
+npx butler pair                       # the code contains the address
 ```
+
+Phones do not need Tailscale. Turn off key expiry for the computer on Tailscale's Machines page, or the address stops working after some months.
 
 Stop `butler daemon` and `npm run relay` in other terminals first. Restarting Butler leaves running agents alone. `npx butler autostart off` undoes it, and `journalctl --user -u butler` shows the log.
 
-**The tunnel's address changes when it restarts**, such as after a reboot. Phones must then be paired again, at the computer. For a permanent address, run the relay (`npm run relay`, port set by `PORT`) on a server behind HTTPS, use `npx butler autostart` without `--tunnel`, and pair with `--relay wss://your-server`. `GET /health` answers `ok`.
+Other ways:
+
+- `npx butler autostart --cloudflare` needs only [cloudflared](https://github.com/cloudflare/cloudflared/releases) and no account, but **the address changes when the tunnel restarts**, and phones must then be paired again at the computer.
+- Run the relay (`npm run relay`, port set by `PORT`) on a server behind HTTPS, use `npx butler autostart`, and pair with `--relay wss://your-server`. `GET /health` answers `ok`.
+
+A laptop sleeps when its lid closes. To keep it awake while plugged in, set `HandleLidSwitchExternalPower=ignore` in `/etc/systemd/logind.conf.d/butler.conf`.
 
 Use `wss://` on the internet: messages are encrypted either way, but plain `ws://` shows others which computer you are talking to.
 
