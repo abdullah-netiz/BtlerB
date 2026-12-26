@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { tunnelAddress, units } from '../src/service.ts';
 
 test('only runs a relay and a tunnel when asked', () => {
@@ -27,4 +32,13 @@ test('reads the tunnel address, and copes without a tunnel', async () => {
   assert.equal(await tunnelAddress(status), 'wss://a-b.trycloudflare.com');
   await new Promise((resolve) => server.close(resolve));
   assert.equal(await tunnelAddress(status), undefined);
+});
+
+test('gives up an address that Cloudflare deleted', { timeout: 10_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'butler-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const fake = join(folder, 'cloudflared');
+  writeFileSync(fake, '#!/bin/sh\necho "Unauthorized: Tunnel not found" >&2\nexec sleep 60\n', { mode: 0o755 });
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../src/tunnel.ts', import.meta.url)), fake, '', ''], { stdio: 'ignore' });
+  assert.equal(await new Promise((resolve) => child.on('close', resolve)), 1);
 });

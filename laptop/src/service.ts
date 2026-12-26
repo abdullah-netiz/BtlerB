@@ -59,9 +59,7 @@ export function units({ node, path, cloudflared }: Programs): Partial<Record<Nam
       'RestartSec=3',
     ]),
     'butler-tunnel': unit('Butler tunnel', [
-      // A new process gets a new address, which cuts off the phones. So keep retrying
-      // through an internet outage (about 15 minutes) before giving up.
-      `ExecStart=${command(cloudflared, 'tunnel', '--no-autoupdate', '--retries', '10', '--metrics', TUNNEL_STATUS, '--url', `http://127.0.0.1:${RELAY_PORT}`)}`,
+      `ExecStart=${command(node, file('./tunnel.ts'), cloudflared, TUNNEL_STATUS, `http://127.0.0.1:${RELAY_PORT}`)}`,
       'RestartSec=15',
     ]),
   };
