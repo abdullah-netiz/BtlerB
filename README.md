@@ -1,98 +1,150 @@
-# BtlerB
+<p align="center">
+  <img src="docs/images/banner.png" alt="Butler: your computer does the work, your phone rings when it needs you" width="100%">
+</p>
 
-Start, watch and control the coding agents on your computer from your phone.
+<p align="center">
+  <a href="https://github.com/abdullah-netiz/BtlerB/releases/latest/download/butler.apk"><b>Download the Android app</b></a>
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="#get-started"><b>Get started</b></a>
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="#common-questions"><b>Common questions</b></a>
+</p>
 
-**Status:** early development. It works over the internet through Tailscale. Not ready for other people yet.
+You give an AI agent a job on your computer. Then you leave, and ten minutes later it asks a question and waits for you for hours.
 
-## How it fits together
+**Butler fixes that.** Start Claude Code on your Linux computer from your phone, watch it work, answer its questions with one tap, and give it the next job. From the bus, the campus or the sofa.
 
-```
-Android app  <-- encrypted -->  Relay  <-- encrypted -->  Laptop service --> coding agents
-  (app/)                       (relay/)                     (laptop/)
-```
+<p align="center">
+  <img src="docs/images/demo.gif" alt="Starting a task on the phone, answering a question from Claude, and reading the result" width="300">
+</p>
 
-- **Agents** run in their own tmux terminals, so they keep going if Butler restarts, and you can open the same session at your desk. Claude Code reports its own state through hooks. Butler takes no screenshots.
-- **The relay** only passes messages along. Both sides connect out to it, so no router ports need opening.
-- **`shared/`** holds the protocol and the encryption that both ends use.
+- **Every task is a bell.** When one needs you, its bell turns to brass and rings.
+- **Answer with one tap.** Claude's questions become buttons, and you see exactly what you approve.
+- **Work goes on without you.** Close the app or lose the connection. Your computer carries on.
+- **Private.** Your phone talks to your own computer, encrypted from end to end. No Butler account, no Butler server.
 
-## Try it
+## Get started
 
-You need Linux, Node 24+, tmux, [Claude Code](https://claude.com/claude-code), and [Expo Go](https://expo.dev/go) on an Android phone on the same Wi-Fi.
+It takes about 10 minutes. You need:
 
-```bash
-npm install
-npm run relay                # terminal 1: prints this computer's ws:// address
-npx butler daemon            # terminal 2
-npm run app                  # terminal 3: scan its QR code with Expo Go
-npx butler pair --relay ws://<address>:8787   # terminal 4: scan this one inside the Butler app
-```
+- a computer with **Linux** (built on Fedora; the installer is also tested on Ubuntu)
+- an **Android** phone
+- a **[Claude](https://claude.com/claude-code)** plan that includes Claude Code
 
-Stop the computer from suspending while you are away, or the phone cannot reach it. A locked screen is fine.
+### 1. On your computer
 
-From the terminal you can do the same things:
-
-```bash
-npx butler start --dir ~/my-project "finish the login page"
-npx butler list              # working, needs_input, idle, exited or stopped
-npx butler send <id> "now add tests"
-npx butler attach <id>       # open the agent's terminal
-npx butler help
-```
-
-## Websites
-
-Agents get their own browser, using Google Chrome or Chromium. It is hidden, so it also works while the screen is locked, and it is separate from your everyday browser. To let agents use a site you have an account on, sign in once:
+Open a terminal, paste this and press Enter:
 
 ```bash
-npx butler browser https://github.com   # sign in, then close the window
+curl -fsSL https://raw.githubusercontent.com/abdullah-netiz/BtlerB/main/install.sh | bash
 ```
 
-Agents can then act as you on that site, so only sign in where you are comfortable with that. One task can use the browser at a time.
+It installs Butler, then walks you through the rest: Claude Code, and [Tailscale](https://tailscale.com), which gives your computer a free address your phone can reach. It explains each step and asks before it changes anything.
 
-## Start by itself, and work from anywhere
+### 2. On your phone
 
-With [Tailscale](https://tailscale.com/download) installed and signed in, this runs Butler and a relay in the background, now and at every login (it needs systemd), at a permanent public address:
+At the end, your computer shows two codes. Scan the **first** one with your phone's camera to download the app, or use [this link](https://github.com/abdullah-netiz/BtlerB/releases/latest/download/butler.apk).
+
+Android warns about apps from outside the Play Store. That is normal here: allow it and install.
+
+### 3. Connect them
+
+Open Butler on your phone, tap **Scan the code**, and scan the **second** code. Done.
+
+Now tap **New task**, choose a folder and type something like *“Explain what this project does, in simple words”*.
+
+## What it looks like
+
+| Everything at a glance | Answer with one tap | See what you approve | Read the result |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/images/board.png" alt="A board with one bell for each task" width="200"> | <img src="docs/images/question.png" alt="A question from Claude with its answers as buttons" width="200"> | <img src="docs/images/approve.png" alt="Claude asks before it changes a file, and shows the change" width="200"> | <img src="docs/images/reply.png" alt="A finished reply" width="200"> |
+
+## Before you leave the house
+
+- **Plug your laptop in** and leave it on. Locking the screen is fine.
+- **Closing the lid** is fine too if you said yes to that during setup and it is plugged in. Do not run it closed inside a bag: it gets hot.
+- **After a restart**, someone has to log in once. Butler then starts by itself.
+
+## Something does not work?
+
+Run this on your computer. It checks everything and tells you how to fix what is wrong:
 
 ```bash
-sudo tailscale set --operator=$USER   # once
-npx butler autostart --tailscale      # the first time, it may print a link to turn on Funnel
-npx butler pair                       # the code contains the address
+butler doctor
 ```
 
-Phones do not need Tailscale. Turn off key expiry for the computer on Tailscale's Machines page, or the address stops working after some months.
+| What you see | What to do |
+|---|---|
+| `butler: command not found` | Open a new terminal. |
+| The app says **Computer offline** | Is the computer on, awake and logged in? |
+| **No connection** right after setup | A new address can take 10 minutes to work. Then run `butler pair` again. |
+| The pairing code does not work | It works once, for 10 minutes. Run `butler pair` for a new one. |
+| Claude is not signed in | Run `claude auth login`. |
 
-Stop `butler daemon` and `npm run relay` in other terminals first. Restarting Butler leaves running agents alone. `npx butler autostart off` undoes it, and `journalctl --user -u butler` shows the log.
+Still stuck? [Open an issue](https://github.com/abdullah-netiz/BtlerB/issues/new) and paste what `butler doctor` says.
 
-Other ways:
+## Common questions
 
-- `npx butler autostart --cloudflare` needs only [cloudflared](https://github.com/cloudflare/cloudflared/releases) and no account, but **the address changes when the tunnel restarts**, and phones must then be paired again at the computer.
-- Run the relay (`npm run relay`, port set by `PORT`) on a server behind HTTPS, use `npx butler autostart`, and pair with `--relay wss://your-server`. `GET /health` answers `ok`.
+<details>
+<summary><b>What does it cost?</b></summary>
 
-A laptop sleeps when its lid closes. To keep it awake while plugged in, set `HandleLidSwitchExternalPower=ignore` in `/etc/systemd/logind.conf.d/butler.conf`.
+Butler is free. Tailscale's free plan is enough. You use your own Claude plan, as you do at your desk.
+</details>
 
-Use `wss://` on the internet: messages are encrypted either way, but plain `ws://` shows others which computer you are talking to.
+<details>
+<summary><b>Who can see my data?</b></summary>
 
-## Installable app
+Your messages are encrypted between your phone and your computer. Butler has no servers and collects nothing. What you ask Claude goes to Anthropic, exactly as when you use Claude Code normally. The details are in [SECURITY.md](SECURITY.md).
+</details>
+
+<details>
+<summary><b>Is it safe?</b></summary>
+
+A paired phone can do anything on your computer that you can, so only pair your own. Lost it? Run `butler phones`, then `butler unpair <id>`, and it is cut off at once. Butler is young, and nobody independent has audited it yet.
+</details>
+
+<details>
+<summary><b>Does it work on Windows, Mac or iPhone?</b></summary>
+
+Not yet. For now it is Linux and Android.
+</details>
+
+<details>
+<summary><b>Do I get a notification when the app is closed?</b></summary>
+
+Not yet. The phone buzzes and the bell rings while the app is open. Notifications are next on the list.
+</details>
+
+<details>
+<summary><b>Can agents use websites?</b></summary>
+
+Yes, if Chrome or Chromium is installed. They get their own hidden browser, separate from yours. To let them use a site where you have an account, run `butler browser https://github.com`, sign in and close the window.
+</details>
+
+<details>
+<summary><b>Can I use it from the terminal too?</b></summary>
+
+Yes. `butler list` shows your tasks, `butler attach <id>` opens one, and `butler help` shows the rest.
+</details>
+
+## Update or remove
+
+To update, run the install command again. Your tasks and phones stay connected.
+
+To remove everything:
 
 ```bash
-cd app && npx eas-cli build --platform android --profile apk
+butler autostart off
+rm -rf ~/.local/share/butler ~/.local/state/butler ~/.local/bin/butler
 ```
 
-This uploads the code to [Expo](https://expo.dev), which builds an APK. Unlike Expo Go, the installed app only connects to `wss://` relays.
+## Under the hood
 
-## Security
-
-- **A paired phone can run anything on your computer as you.** Remove a lost one with `npx butler phones` and `npx butler unpair <id>`.
-- A pairing code works once, for 10 minutes. It is swapped for a key that only that phone and the computer hold.
-- Every connection makes new keys (X25519, HKDF, XChaCha20-Poly1305). The relay cannot read, change, repeat or reorder messages. It can see when you connect, from where, and how much you send.
-- Task history and phone keys stay on the computer, in files only your user account can open. The phone keeps its key in Android's encrypted storage.
-- The protocol is our own combination of standard parts and has not been audited.
-
-## Development
-
-```bash
-npm run typecheck
-npm test
+```
+ Your phone  ◄── encrypted ──►  relay  ◄── encrypted ──►  Butler ──► Claude Code
+  (app/)                       (relay/)                  (laptop/)   in tmux terminals
 ```
 
-To support another agent, implement `Agent` (`laptop/src/agents/agent.ts`) and add it to `laptop/src/agents/index.ts`.
+The relay runs on your own computer and only passes sealed messages along. Butler reads what agents report as text, so it needs no screenshots and hardly any data.
+
+Want to change something or add another agent? Start with [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
