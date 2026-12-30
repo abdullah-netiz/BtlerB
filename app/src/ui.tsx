@@ -1,7 +1,7 @@
 import type { Status, TaskState } from '@butler/shared';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ComponentProps, ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, font } from './theme';
 
@@ -12,7 +12,7 @@ export const stateText: Record<TaskState, string> = {
   starting: 'Starting',
   working: 'Working',
   needs_input: 'Needs you',
-  idle: 'Finished, ready for more',
+  idle: 'Done, ready for more',
   exited: 'Ended',
   stopped: 'Stopped',
 };
@@ -50,7 +50,7 @@ export function IconButton({ icon, label, onPress }: { icon: IconName; label: st
 }
 
 export function Button({ label, onPress, busy, disabled, kind = 'primary' }: {
-  label: string; onPress: () => void; busy?: boolean; disabled?: boolean; kind?: 'primary' | 'quiet' | 'danger';
+  label: string; onPress: () => void; busy?: boolean; disabled?: boolean; kind?: 'primary' | 'brass' | 'quiet' | 'danger';
 }) {
   const off = busy || disabled;
   return (
@@ -61,7 +61,7 @@ export function Button({ label, onPress, busy, disabled, kind = 'primary' }: {
       accessibilityState={{ disabled: !!off, busy: !!busy }}
       style={({ pressed }) => [styles.button, styles[kind], pressed && styles.pressed, off && styles.off]}
     >
-      <Text style={[styles.buttonText, kind === 'quiet' && { color: color.baize }]}>{label}</Text>
+      <Text style={[styles.buttonText, kind === 'quiet' && { color: color.baize }, kind === 'brass' && { color: color.ink }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -69,41 +69,27 @@ export function Button({ label, onPress, busy, disabled, kind = 'primary' }: {
 export const ErrorText = ({ children }: { children: string | null }) =>
   children ? <Text style={styles.error} accessibilityLiveRegion="polite">{children}</Text> : null;
 
-/** Swings a few times when a task starts to need the user, then hangs still. */
-export function Bell({ ringing }: { ringing: boolean }) {
-  const swing = useRef(new Animated.Value(0)).current;
-  const [still, setStill] = useState(true);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setStill, () => {});
-  }, []);
-  useEffect(() => {
-    if (!ringing || still) return;
-    const to = (toValue: number, duration: number) =>
-      Animated.timing(swing, { toValue, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: Platform.OS !== 'web' });
-    const ring = Animated.sequence([to(1, 90), to(-1, 180), to(0.8, 170), to(-0.6, 160), to(0.35, 150), to(-0.15, 140), to(0, 120)]);
-    ring.start();
-    return () => {
-      ring.stop();
-      swing.setValue(0);
-    };
-  }, [ringing, still, swing]);
-  const rotate = swing.interpolate({ inputRange: [-1, 1], outputRange: ['-24deg', '24deg'] });
-  return (
-    <Animated.View style={{ transform: [{ rotate }], transformOrigin: 'top' }}>
-      <Icon name={ringing ? 'bell' : 'bell-outline'} size={30} color={ringing ? color.brass : color.baizeSoft} />
-    </Animated.View>
-  );
+/** How long ago, in the words people use. */
+export function ago(time: number, now = Date.now()): string {
+  const minutes = Math.floor((now - time) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? '1 hour ago' : `${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? 'yesterday' : `${days} days ago`;
 }
 
 const styles = StyleSheet.create({
   header: { backgroundColor: color.baize, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 16 },
   headerText: { flex: 1 },
-  title: { fontFamily: font.bold, fontSize: 25, lineHeight: 29, color: color.white },
+  title: { fontFamily: font.sign, fontSize: 24, lineHeight: 29, color: color.white },
   subtitle: { fontFamily: font.regular, fontSize: 17, lineHeight: 22, color: color.baizeSoft, marginTop: 2 },
   iconButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginLeft: -8 },
   pressed: { opacity: 0.65 },
   button: { minHeight: 50, borderRadius: 6, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   primary: { backgroundColor: color.baize },
+  brass: { backgroundColor: color.brass },
   quiet: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: color.baize },
   danger: { backgroundColor: color.danger },
   off: { opacity: 0.45 },

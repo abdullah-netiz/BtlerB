@@ -1,5 +1,5 @@
 import type { Folder } from '@butler/shared';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -28,7 +28,8 @@ export default function New() {
   const [cwd, setCwd] = useState<string | null>(recent[0] ?? null);
   const [folder, setFolder] = useState<Folder | null>(null);
   const [agent, setAgent] = useState<(typeof AGENTS)[number]>(AGENTS[0]);
-  const [prompt, setPrompt] = useState('');
+  const idea = useLocalSearchParams<{ prompt?: string }>().prompt;
+  const [prompt, setPrompt] = useState(idea ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,7 +119,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   body: { padding: 16, gap: 10 },
   input: { minHeight: 110, borderWidth: 1.5, borderColor: color.muted, borderRadius: 6, padding: 14, fontFamily: font.regular, fontSize: 19, lineHeight: 26, color: color.ink, backgroundColor: color.white },
-  label: { fontFamily: font.bold, fontSize: 18, color: color.ink, marginTop: 10 },
+  label: { fontFamily: font.sign, fontSize: 20, lineHeight: 26, color: color.baize, marginTop: 12 },
   none: { padding: 16 },
   path: { fontFamily: font.regular, fontSize: 16, color: color.muted },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

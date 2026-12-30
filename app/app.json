@@ -13,7 +13,13 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.abdullahnetiz.butler"
+      "package": "com.abdullahnetiz.butler",
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -28,6 +34,25 @@
           "cameraPermission": "Butler uses the camera to scan the pairing code on your computer.",
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "buildArchs": [
+              "arm64-v8a",
+              "armeabi-v7a"
+            ]
+          }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 180,
+          "backgroundColor": "#1D4A3A"
+        }
       ]
     ],
     "scheme": "butler",
@@ -36,6 +61,7 @@
         "projectId": "af16671d-88a0-43bd-93fb-3d79eb9a18c3"
       }
     },
-    "owner": "abdy00"
+    "owner": "abdy00",
+    "backgroundColor": "#F4F8F5"
   }
 }
