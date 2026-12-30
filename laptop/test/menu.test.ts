@@ -128,6 +128,8 @@ clear; echo "chose \${options[$at]}"; sleep 30
   };
   await until(() => manager.get(id).state === 'needs_input');
   assert.equal(manager.get(id).detail, 'Trust this folder?');
+  manager.handleEvent(id, { hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission' });
+  assert.equal(manager.get(id).detail, 'Trust this folder?');
   await assert.rejects(manager.choose(id, 'Something else'), /question is gone/);
   await manager.choose(id, 'Yes, I trust this folder');
   await until(async () => (await manager.screen(id)).includes('chose Yes, I trust this folder'));

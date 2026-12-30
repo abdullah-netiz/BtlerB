@@ -37,7 +37,7 @@ export function Bell({ mood, size = 84, shine }: { mood: BellMood; size?: number
               to(0.26, 145), to(-0.15, 140), to(0.07, 135), to(0, 130), Animated.delay(2600),
             ]),
           )
-        : Animated.loop(Animated.sequence([to(0.14, 1100), to(-0.14, 1100)]));
+        : Animated.loop(Animated.sequence([to(0.16, 700), to(-0.16, 1400), to(0, 700)]));
     motion.start();
     return () => {
       motion.stop();

@@ -141,11 +141,12 @@ export default function TaskScreen() {
         </View>
       )}
       {showing === 'reply' ? (
-        <ScrollView style={styles.fill} contentContainerStyle={styles.reply}>
+        <ScrollView key="reply" style={styles.fill} contentContainerStyle={styles.reply}>
           <Markdown text={task.detail} />
         </ScrollView>
       ) : (
         <ScrollView
+          key="terminal" // a scroll view of its own, or the reply would open where the terminal was
           ref={terminal}
           style={styles.terminal}
           contentContainerStyle={styles.terminalBody}

@@ -31,7 +31,7 @@ const HELP: Partial<Record<Status, string[]>> = {
 function headline(tasks: Task[]): string {
   const count = (...states: TaskState[]) => tasks.filter(({ state }) => states.includes(state)).length;
   const waiting = count('needs_input');
-  if (waiting) return waiting === 1 ? 'You are needed' : `You are needed in ${waiting} places`;
+  if (waiting) return waiting === 1 ? 'You are needed' : `${waiting} bells are ringing`;
   const working = count('working', 'starting');
   if (working) return working === 1 ? 'One task at work' : `${working} tasks at work`;
   return count('idle') ? 'All done for now' : 'All quiet';

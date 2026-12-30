@@ -136,8 +136,10 @@ export class Manager extends EventEmitter<{ task: [Task] }> {
   handleEvent(id: string, event: Record<string, unknown>): void {
     const task = this.get(id);
     if (isFinished(task.state)) return;
+    // The screen already told which question it is. The event only says that there is one.
+    const asking = this.asking.has(id);
     const change = getAgent(task.agent).onEvent?.(event, task.prompt);
-    if (change) this.update(id, { state: change.state, detail: change.detail ?? task.detail });
+    if (change && !(asking && change.state === 'needs_input')) this.update(id, { state: change.state, detail: change.detail ?? task.detail });
   }
 
   /** Notices agents that ended. Also picks up tasks from before a daemon restart. */
