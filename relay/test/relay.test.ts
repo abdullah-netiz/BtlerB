@@ -72,6 +72,20 @@ test('refuses phones without a computer, bad greetings and silence', async () =>
   }
 });
 
+test('a private relay turns other computers away', async () => {
+  const mine = createRelay({ room: roomFor(token('mine')) });
+  await once(mine.listen(0, '127.0.0.1'), 'listening');
+  const shared = url;
+  url = `ws://127.0.0.1:${(mine.address() as AddressInfo).port}`;
+  const other = await open({ host: token('other') });
+  assert.equal(await other.closed, CLOSE.rejected);
+  const owner = await open({ host: token('mine') });
+  assert.deepEqual(JSON.parse(await owner.next()), { t: 'ready' });
+  owner.socket.close();
+  mine.close();
+  url = shared;
+});
+
 test('a returning computer replaces its old connection', async () => {
   const old = await open({ host: token('d') });
   await old.next();

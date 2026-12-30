@@ -2,6 +2,13 @@ import { createServer, type Server } from 'node:http';
 import { CLOSE, type HostToRelay, MAX_MESSAGE, type RelayToHost, roomFor } from '@butler/shared';
 import { type WebSocket, WebSocketServer } from 'ws';
 
+interface Options {
+  maxConnections?: number;
+  beatMs?: number;
+  greetingMs?: number;
+  room?: string;
+}
+
 interface Host {
   socket: WebSocket;
   phones: Map<number, WebSocket>;
@@ -16,8 +23,10 @@ const MAX_BUFFER = 8 * MAX_MESSAGE;
  *
  * The first message says who is calling: {"host": token} or {"room": id}. A room is the hash
  * of the token, so knowing a room is not enough to pose as its computer.
+ *
+ * With `room` it serves that computer only, so that a relay on someone's laptop is not open to all.
  */
-export function createRelay({ maxConnections = 5000, beatMs = 25_000, greetingMs = 10_000 } = {}): Server {
+export function createRelay({ maxConnections = 5000, beatMs = 25_000, greetingMs = 10_000, room: only }: Options = {}): Server {
   const hosts = new Map<string, Host>();
   const alive = new WeakSet<WebSocket>();
   let nextPhone = 1;
@@ -37,6 +46,7 @@ export function createRelay({ maxConnections = 5000, beatMs = 25_000, greetingMs
 
   function addHost(socket: WebSocket, token: string): void {
     const room = roomFor(token);
+    if (only && room !== only) return socket.close(CLOSE.rejected);
     // A computer that lost its connection may return before the old one times out.
     hosts.get(room)?.socket.close(CLOSE.replaced);
     const host: Host = { socket, phones: new Map() };

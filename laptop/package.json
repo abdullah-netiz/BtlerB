@@ -1,6 +1,6 @@
 {
   "name": "@butler/laptop",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Runs and tracks coding agents on this computer",
   "type": "module",

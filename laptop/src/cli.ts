@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Task } from '@butler/shared';
@@ -9,8 +10,12 @@ import { runDaemon } from './daemon.ts';
 import { getPaths } from './paths.ts';
 import type { Remote } from './remote.ts';
 import { disable, enable, publicAddress } from './service.ts';
+import { APP_URL, doctor, setup } from './setup.ts';
 
 const HELP = `butler - run and control coding agents on this computer
+
+  butler setup                        get everything ready, step by step
+  butler doctor                       find out what is wrong
 
   butler daemon                       run the service in this terminal
   butler autostart [options]          run it in the background, now and at every login
@@ -35,6 +40,8 @@ const HELP = `butler - run and control coding agents on this computer
 
   butler browser [address]            open the agents' browser, to sign in to websites`;
 
+const qr = (text: string) => QRCode.toString(text, { type: 'terminal', small: true, errorCorrectionLevel: 'L' });
+
 const line = (task: Task) =>
   [
     task.id,
@@ -58,6 +65,9 @@ async function hook(id: string, socket: string): Promise<void> {
 async function main([name, ...args]: string[]): Promise<void> {
   if (name === 'hook') return hook(args[0]!, args[1]!);
   if (!name || name === 'help' || name === '--help') return console.log(HELP);
+  if (name === 'version' || name === '--version') {
+    return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  }
 
   const paths = getPaths();
   const need = (value: string | undefined, what: string) => {
@@ -66,7 +76,26 @@ async function main([name, ...args]: string[]): Promise<void> {
   };
   const taskPath = (action = '') => `/tasks/${encodeURIComponent(need(args[0], 'task id'))}${action}`;
 
+  const showPairing = async (relay?: string) => {
+    const pairing = await call<{ code: string; relay: string }>(paths.api, 'POST', '/pair', { relay: relay ?? (await publicAddress()) });
+    console.log(await qr(pairing.code));
+    console.log(`Scan this with the Butler app, or paste this code into it:\n\n${pairing.code}\n`);
+    console.log(`Relay: ${pairing.relay}. The code works once, for 10 minutes.`);
+    console.log('Whoever uses it can run anything on this computer as you, so keep it to yourself.');
+  };
+
   switch (name) {
+    case 'setup':
+      console.log('\nSetting up Butler. It asks before it changes anything.\n');
+      if (!(await setup(paths))) {
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`\nThis computer is ready. Now your Android phone.\n\n1. Scan this with your phone's camera to download the app:\n\n${await qr(APP_URL)}\n   ${APP_URL}\n\n2. Open the app and tap "Scan the code". Then scan this one:\n`);
+      return showPairing();
+    case 'doctor':
+      if (!(await doctor(paths))) process.exitCode = 1;
+      return;
     case 'daemon': {
       const close = await runDaemon(paths);
       console.log(`Butler is running (${paths.api})`);
@@ -83,7 +112,7 @@ async function main([name, ...args]: string[]): Promise<void> {
       }
       if (positionals.length) throw new Error(`Unknown option "${positionals[0]}". See: butler help`);
       if (values.tailscale && values.cloudflare) throw new Error('Choose either --tailscale or --cloudflare');
-      enable(values.tailscale ? 'tailscale' : values.cloudflare ? 'cloudflare' : 'none');
+      await enable(paths, values.tailscale ? 'tailscale' : values.cloudflare ? 'cloudflare' : 'none');
       return console.log('Butler now runs in the background and starts when you log in. Connect a phone with: butler pair');
     }
     case 'start': {
@@ -123,11 +152,7 @@ async function main([name, ...args]: string[]): Promise<void> {
     }
     case 'pair': {
       const { values } = parseArgs({ args, options: { relay: { type: 'string' } } });
-      const { code, relay } = await call<{ code: string; relay: string }>(paths.api, 'POST', '/pair', { relay: values.relay ?? (await publicAddress()) });
-      console.log(await QRCode.toString(code, { type: 'terminal', small: true, errorCorrectionLevel: 'L' }));
-      console.log(`Scan this with the Butler app, or paste this code into it:\n\n${code}\n`);
-      console.log(`Relay: ${relay}. The code works once, for 10 minutes.`);
-      return console.log('Whoever uses it can run anything on this computer as you, so keep it to yourself.');
+      return showPairing(values.relay);
     }
     case 'phones': {
       const { relay, connected, devices } = await call<ReturnType<Remote['status']>>(paths.api, 'GET', '/phones');

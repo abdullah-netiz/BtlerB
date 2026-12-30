@@ -27,6 +27,30 @@ export const KEYS = [
 ] as const;
 export type Key = (typeof KEYS)[number];
 
+export interface MenuOption {
+  label: string;
+  detail?: string;
+  /** Only set where several options can be chosen. */
+  checked?: boolean;
+}
+
+/** The option where the user writes an answer instead of choosing one. */
+export const FREE_ANSWER = /^Type something/i;
+
+/** A question the agent shows in its terminal, with the answers it offers. */
+export interface Menu {
+  question: string;
+  options: MenuOption[];
+  /** The option that Enter would choose. */
+  selected: number;
+}
+
+/** What is in the terminal now. Null once it is closed. */
+export interface Screen {
+  screen: string | null;
+  menu: Menu | null;
+}
+
 export interface Folder {
   path: string;
   parent: string | null;
@@ -42,16 +66,20 @@ export interface Methods {
   start: { params: { agent: string; prompt: string; cwd: string }; result: Task };
   send: { params: { id: string; text: string }; result: null };
   press: { params: { id: string; key: Key }; result: null };
+  /** Picks an option of the menu on the screen, by its label. */
+  choose: { params: { id: string; label: string }; result: null };
   stop: { params: { id: string }; result: Task };
+  /** Removes tasks that are over from the history. Returns what is left. */
+  clear: { params: Record<string, never>; result: Task[] };
   /** Sends the screen now, then again on every change. A null id ends it. */
-  watch: { params: { id: string | null }; result: { screen: string | null } };
+  watch: { params: { id: string | null }; result: Screen };
   folders: { params: { path?: string }; result: Folder };
 }
 export type Method = keyof Methods;
 
 /** Encrypted messages between phone and computer. */
 export type Request = { n: number; method: string; params: Record<string, unknown> };
-export type Event = { event: 'task'; task: Task } | { event: 'screen'; id: string; screen: string };
+export type Event = { event: 'task'; task: Task } | ({ event: 'screen'; id: string } & Screen);
 export type Response = { n: number; result: unknown } | { n: number; error: string };
 
 /** Unencrypted messages between the relay and a computer. `c` numbers a phone's connection. */

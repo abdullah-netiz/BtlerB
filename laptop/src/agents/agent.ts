@@ -1,4 +1,4 @@
-import type { TaskState } from '@butler/shared';
+import type { Menu, TaskState } from '@butler/shared';
 import type { BrowserTools } from '../browser.ts';
 
 export interface StateUpdate {
@@ -22,4 +22,6 @@ export interface Agent {
   command(prompt: string, launch: Launch): string[];
   /** Translates an event from the hook command. Null means nothing changed. */
   onEvent?(event: Record<string, unknown>, prompt: string): StateUpdate | null;
+  /** Finds a question in what the terminal shows. */
+  readMenu?(screen: string): Menu | null;
 }

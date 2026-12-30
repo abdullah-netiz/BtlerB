@@ -4,7 +4,7 @@ import { homedir, hostname } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import {
   answer, decode, encode, type Event, type HostToRelay, type Method, type Methods, type RelayToHost,
-  type Request, type Response, roomFor, type Session, type Task, toPairingCode,
+  type Request, type Response, roomFor, type Screen, type Session, type Task, toPairingCode,
 } from '@butler/shared';
 import type { Manager } from './manager.ts';
 import type { Store } from './store.ts';
@@ -56,6 +56,7 @@ export class Remote {
     return {
       relay: this.store.setting('relay') ?? null,
       connected: this.ready,
+      room: roomFor(this.hostToken()),
       devices: this.store.devices().map(({ key: _, ...device }) => device),
     };
   }
@@ -219,14 +220,16 @@ export class Remote {
       clip(await this.manager.start({ agent: str(params, 'agent'), prompt: str(params, 'prompt'), cwd: str(params, 'cwd') })),
     send: (params) => this.manager.send(str(params, 'id'), str(params, 'text')),
     press: (params) => this.manager.press(str(params, 'id'), str(params, 'key')),
+    choose: (params) => this.manager.choose(str(params, 'id'), str(params, 'label')),
     stop: async (params) => clip(await this.manager.stop(str(params, 'id'))),
+    clear: async () => (await this.manager.clear()).slice(0, 50).map(clip),
     watch: async (params, phone) => {
       phone.watching = params.id === null ? null : str(params, 'id');
-      if (!phone.watching) return { screen: null };
-      const screen = await this.screenOf(phone.watching);
-      phone.lastScreen = screen ?? '';
+      if (!phone.watching) return { screen: null, menu: null };
+      const now = await this.screenOf(phone.watching);
+      phone.lastScreen = JSON.stringify(now);
       this.screens ??= setTimeout(() => this.pushScreens(), 500);
-      return { screen };
+      return now;
     },
     folders: async (params) => {
       const path = str(params, 'path', homedir());
@@ -242,11 +245,12 @@ export class Remote {
     },
   };
 
-  private async screenOf(id: string): Promise<string | null> {
+  private async screenOf(id: string): Promise<Screen> {
     try {
-      return (await this.manager.screen(id, SCROLLBACK)).trimEnd();
+      const [screen, menu] = await Promise.all([this.manager.screen(id, SCROLLBACK), this.manager.menu(id)]);
+      return { screen: screen.trimEnd(), menu };
     } catch (error) {
-      if (error instanceof UserError && error.status === 409) return null;
+      if (error instanceof UserError && error.status === 409) return { screen: null, menu: null };
       throw error;
     }
   }
@@ -254,12 +258,13 @@ export class Remote {
   private async pushScreens(): Promise<void> {
     const watched = new Set([...this.phones.values()].flatMap((phone) => phone.watching ?? []));
     for (const id of watched) {
-      const screen = await this.screenOf(id).catch(() => null);
-      if (screen === null) continue;
+      const now = await this.screenOf(id).catch(() => null);
+      if (!now?.screen) continue;
+      const seen = JSON.stringify(now);
       for (const [c, phone] of this.phones) {
-        if (phone.watching !== id || phone.lastScreen === screen) continue;
-        phone.lastScreen = screen;
-        this.push(c, phone, { event: 'screen', id, screen });
+        if (phone.watching !== id || phone.lastScreen === seen) continue;
+        phone.lastScreen = seen;
+        this.push(c, phone, { event: 'screen', id, ...now });
       }
     }
     const again = !this.closed && [...this.phones.values()].some((phone) => phone.watching);

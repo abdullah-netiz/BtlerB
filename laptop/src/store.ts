@@ -57,6 +57,10 @@ export class Store {
       .run(task.id, task.agent, task.prompt, task.cwd, task.state, task.detail, task.exitCode, task.createdAt, task.updatedAt);
   }
 
+  remove(id: string): void {
+    this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+  }
+
   devices(): Device[] {
     return this.db.prepare('SELECT * FROM devices ORDER BY createdAt').all() as unknown as Device[];
   }

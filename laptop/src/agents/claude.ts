@@ -1,4 +1,5 @@
 import type { Agent } from './agent.ts';
+import { readMenu } from './menu.ts';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
 
@@ -15,6 +16,7 @@ Ask the user before buying, paying, posting, sending or deleting anything on a w
 export const claude: Agent = {
   name: 'claude',
   initialState: 'starting',
+  readMenu,
 
   command(prompt, { hookCommand, browser }) {
     const hook = [{ hooks: [{ type: 'command', command: hookCommand, timeout: 5 }] }];

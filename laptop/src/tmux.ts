@@ -23,6 +23,13 @@ function sessionPids(leader: string): Promise<number[]> {
 /** Terminals on Butler's own tmux server, apart from the user's sessions and config. */
 export class Tmux {
   readonly socket: string;
+  /**
+   * tmux ties the terminals to the systemd service it was started in, and they end with it.
+   * So a service starts tmux in a unit of its own, for agents to survive when Butler restarts.
+   */
+  private readonly launcher =
+    process.env.SYSTEMD_EXEC_PID === String(process.pid) ? ['systemd-run', '--user', '--scope', '--quiet', '--collect', '--'] : [];
+
   constructor(socket: string) {
     this.socket = socket;
   }
@@ -38,7 +45,7 @@ export class Tmux {
       'new-session', '-d', '-s', name, '-x', '100', '-y', '40', '-c', cwd, '--',
       // tmux treats a trailing ';' in an argument as a command separator.
       ...argv.map((arg) => arg.replace(/;$/, '\\;')),
-    ]);
+    ], '', this.launcher);
   }
 
   async statuses(): Promise<Map<string, PaneStatus>> {
@@ -95,11 +102,12 @@ export class Tmux {
     }
   }
 
-  private run(args: string[], input = ''): Promise<string> {
+  private run(args: string[], input = '', launcher: string[] = []): Promise<string> {
     const env = { ...process.env };
     for (const key of LEAKY_ENV) delete env[key];
     return new Promise((resolve, reject) => {
-      const child = spawn('tmux', ['-S', this.socket, '-f', '/dev/null', ...args], { env });
+      const [program = '', ...rest] = [...launcher, 'tmux', '-S', this.socket, '-f', '/dev/null', ...args];
+      const child = spawn(program, rest, { env });
       let out = '';
       let err = '';
       child.stdout.setEncoding('utf8').on('data', (chunk) => (out += chunk));

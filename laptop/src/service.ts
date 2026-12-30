@@ -4,9 +4,11 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findProgram } from './browser.ts';
+import { call } from './client.ts';
+import type { Paths } from './paths.ts';
 import { UserError } from './types.ts';
 
-const RELAY_PORT = 8787;
+export const RELAY_PORT = 8787;
 const TUNNEL_STATUS = '127.0.0.1:20241';
 const NAMES = ['butler', 'butler-relay', 'butler-tunnel'] as const;
 type Name = (typeof NAMES)[number];
@@ -16,55 +18,57 @@ export interface Programs {
   path: string;
   /** Also run a relay on this computer. */
   relay?: boolean;
+  /** The only computer that relay serves. */
+  room?: string;
   /** Set to give that relay a temporary public address. */
   cloudflared?: string;
+  /** For a computer without a desktop: start with the computer, not when the user logs in. */
+  headless?: boolean;
 }
+
+const DESKTOP = 'graphical-session.target';
 
 // systemd gives % a meaning everywhere, and $ a meaning in commands.
 const quote = (value: string) => `"${value.replace(/[\\"]/g, '\\$&').replaceAll('%', '%%')}"`;
 const command = (...argv: string[]) => argv.map((arg) => quote(arg).replaceAll('$', '$$$$')).join(' ');
 const file = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
 
-function unit(description: string, service: string[]): string {
+function unit(description: string, target: string, service: string[]): string {
   return `[Unit]
 Description=${description}
-After=graphical-session.target
-StartLimitIntervalSec=0
+${target === DESKTOP ? `After=${target}\n` : ''}StartLimitIntervalSec=0
 
 [Service]
 ${service.join('\n')}
 Restart=always
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=${target}
 `;
 }
 
 /** The systemd services that keep Butler running, by name. */
-export function units({ node, path, relay, cloudflared }: Programs): Partial<Record<Name, string>> {
-  const butler = unit('Butler', [
+export function units({ node, path, relay, room, cloudflared, headless }: Programs): Partial<Record<Name, string>> {
+  const target = headless ? 'default.target' : DESKTOP;
+  const butler = unit('Butler', target, [
     `ExecStart=${command(node, file('../bin/butler.mjs'), 'daemon')}`,
     // Agents need the programs that the user's terminal finds.
     `Environment=${quote(`PATH=${path}`)}`,
-    // Agents run inside this service. They must outlive a restart, and one of them
-    // running out of memory must not end the rest.
-    'KillMode=process',
-    'OOMPolicy=continue',
     'RestartSec=3',
   ]);
   if (!relay) return { butler };
   const services = {
     butler,
-    'butler-relay': unit('Butler relay', [
+    'butler-relay': unit('Butler relay', target, [
       `ExecStart=${command(node, file('../../relay/src/main.ts'))}`,
-      `Environment=PORT=${RELAY_PORT}`,
+      `Environment=PORT=${RELAY_PORT}${room ? ` ROOM=${room}` : ''}`,
       'RestartSec=3',
     ]),
   };
   if (!cloudflared) return services;
   return {
     ...services,
-    'butler-tunnel': unit('Butler tunnel', [
+    'butler-tunnel': unit('Butler tunnel', target, [
       `ExecStart=${command(node, file('./tunnel.ts'), cloudflared, TUNNEL_STATUS, `http://127.0.0.1:${RELAY_PORT}`)}`,
       'RestartSec=15',
     ]),
@@ -103,19 +107,64 @@ function tailscale(...args: string[]): string {
 /** How phones reach this computer: a permanent address, a temporary one, or a relay elsewhere. */
 export type Access = 'tailscale' | 'cloudflare' | 'none';
 
-/** Starts Butler now and at every login. */
-export function enable(access: Access): void {
+const runs = (name: string) => {
+  try {
+    systemctl('is-active', name);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const isRunning = () => runs('butler.service');
+
+/** Starts Butler now and at every login. Running agents carry on. */
+export async function enable(paths: Paths, access: Access): Promise<void> {
   const cloudflared = access === 'cloudflare' ? findProgram(['cloudflared']) : undefined;
   if (access === 'cloudflare' && !cloudflared) throw new UserError('Install cloudflared first: https://github.com/cloudflare/cloudflared/releases');
   // Tailscale remembers this across restarts.
   if (access === 'tailscale') tailscale('funnel', '--bg', String(RELAY_PORT));
   else closeFunnel();
-  const wanted = units({ node: process.execPath, path: process.env.PATH ?? '', relay: access !== 'none', cloudflared });
+
+  const headless = !runs(DESKTOP);
+  const programs = { node: process.execPath, path: process.env.PATH ?? '', headless };
   mkdirSync(folder(), { recursive: true });
-  for (const name of NAMES) if (!(name in wanted)) remove(name);
-  for (const [name, text] of Object.entries(wanted)) writeFileSync(join(folder(), `${name}.service`), text);
-  systemctl('daemon-reload');
-  systemctl('enable', '--now', ...Object.keys(wanted).map((name) => `${name}.service`));
+  const install = (wanted: ReturnType<typeof units>) => {
+    const names = Object.keys(wanted).map((name) => `${name}.service`);
+    for (const [name, text] of Object.entries(wanted)) writeFileSync(join(folder(), `${name}.service`), text);
+    systemctl('daemon-reload');
+    systemctl('reenable', ...names);
+    systemctl('restart', ...names); // also after an update
+  };
+  if (!isRunning() && (await call(paths.api, 'GET', '/tasks').then(() => true, () => false))) {
+    throw new UserError('Butler is already running in a terminal. Stop it there with Ctrl-C, then try again.');
+  }
+  install(units(programs));
+  if (access !== 'none') {
+    const { butler: _, ...rest } = units({ ...programs, relay: true, room: await room(paths), cloudflared });
+    install(rest);
+  }
+  const wanted = access === 'none' ? 1 : cloudflared ? 3 : 2;
+  NAMES.slice(wanted).forEach(remove);
+  if (headless) {
+    try {
+      execFileSync('loginctl', ['enable-linger'], { stdio: 'ignore' });
+    } catch {
+      console.error('Butler stops when you log out. To prevent that, run: sudo loginctl enable-linger $USER');
+    }
+  }
+}
+
+/** Asks Butler which computer the relay should serve, once it is up. */
+async function room(paths: Paths): Promise<string> {
+  for (let i = 0; ; i++) {
+    try {
+      return (await call<{ room: string }>(paths.api, 'GET', '/phones')).room;
+    } catch {
+      if (i === 50) throw new UserError('Butler did not start. See: journalctl --user -u butler', 503);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
 }
 
 /** Stops Butler and removes its services. Running agents carry on. */

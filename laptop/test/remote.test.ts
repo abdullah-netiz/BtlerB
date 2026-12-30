@@ -63,11 +63,13 @@ test('a phone pairs, runs a task, answers it and sees it end', async () => {
 
   const task = await client.call('start', { agent: 'command', cwd: home, prompt: 'echo ready; read -r x; echo "got $x"' });
   await client.call('watch', { id: task.id });
-  await until(() => events.some((e) => e.event === 'screen' && e.screen.includes('ready')));
+  await until(() => events.some((e) => e.event === 'screen' && e.screen?.includes('ready')));
   await client.call('send', { id: task.id, text: 'from phone' });
   await until(() => events.some((e) => e.event === 'task' && e.task.state === 'exited'));
-  await until(() => events.some((e) => e.event === 'screen' && e.screen.includes('got from phone')));
+  await until(() => events.some((e) => e.event === 'screen' && e.screen?.includes('got from phone')));
   assert.equal((await client.call('list', {}))[0]!.id, task.id);
+  assert.deepEqual(await client.call('clear', {}), []);
+  assert.deepEqual(await client.call('watch', { id: null }), { screen: null, menu: null });
   client.close();
 });
 

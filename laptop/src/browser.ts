@@ -6,7 +6,7 @@ import type { Paths } from './paths.ts';
 import { UserError } from './types.ts';
 
 // Vivaldi is missing on purpose: it hangs when controlled by a program.
-const BROWSERS = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'brave-browser', 'microsoft-edge'];
+export const BROWSERS = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'brave-browser', 'microsoft-edge'];
 
 export interface BrowserTools {
   /** Starts the MCP server that gives an agent its browser tools. */

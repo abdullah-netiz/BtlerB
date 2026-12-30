@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -7,6 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import type { Task } from '@butler/shared';
+import { call } from '../src/client.ts';
+import { getPaths } from '../src/paths.ts';
 import { funnelAddress, tunnelAddress, units } from '../src/service.ts';
 
 test('only runs a relay and a tunnel when asked', () => {
@@ -16,8 +19,50 @@ test('only runs a relay and a tunnel when asked', () => {
   assert.deepEqual(Object.keys(units({ ...base, relay: true, cloudflared: '/c' })), ['butler', 'butler-relay', 'butler-tunnel']);
 });
 
-test('restarting the service leaves the agents alone', () => {
-  assert.match(units({ node: '/n', path: '/bin' }).butler!, /^KillMode=process$/m);
+test('starts at login on a desktop, and with the computer on a server', () => {
+  const base = { node: '/n/node', path: '/bin' };
+  assert.match(units(base).butler!, /^WantedBy=graphical-session.target$/m);
+  assert.match(units({ ...base, headless: true }).butler!, /^WantedBy=default.target$/m);
+});
+
+test('the relay serves this computer only', () => {
+  assert.match(units({ node: '/n', path: '/bin', relay: true, room: 'abc' })['butler-relay']!, /^Environment=PORT=8787 ROOM=abc$/m);
+});
+
+// tmux ends its terminals together with the service that started it, unless it is told otherwise.
+const systemd = spawnSync('systemctl', ['--user', 'is-system-running']).stdout?.toString().trim();
+test('agents survive when the service restarts', { skip: !/running|degraded/.test(systemd ?? '') && 'needs systemd' }, async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'butler-'));
+  const paths = getPaths({ BUTLER_HOME: home });
+  const name = `butler-test-${process.pid}`;
+  const systemctl = (...args: string[]) => spawnSync('systemctl', ['--user', ...args]);
+  t.after(() => {
+    systemctl('stop', name);
+    spawnSync('tmux', ['-S', paths.tmux, 'kill-server']);
+    rmSync(home, { recursive: true, force: true });
+  });
+  const bin = fileURLToPath(new URL('../bin/butler.mjs', import.meta.url));
+  const started = spawnSync('systemd-run', ['--user', '--quiet', `--unit=${name}`, '--property=Restart=always', `--setenv=BUTLER_HOME=${home}`, `--setenv=PATH=${process.env.PATH}`, process.execPath, bin, 'daemon']);
+  assert.equal(started.status, 0, started.stderr.toString());
+  const list = async (): Promise<Task[]> => {
+    for (let i = 0; ; i++) {
+      try {
+        return await call<Task[]>(paths.api, 'GET', '/tasks');
+      } catch (error) {
+        if (i === 50) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+  };
+  await list();
+  const { id } = await call<Task>(paths.api, 'POST', '/tasks', { agent: 'command', cwd: home, prompt: 'read -r x; echo "got $x"; sleep 60' });
+  systemctl('restart', name);
+  await list();
+  await new Promise((resolve) => setTimeout(resolve, 1500)); // long enough for a poll to see it is gone
+  assert.equal((await list())[0]?.state, 'working');
+  await call(paths.api, 'POST', `/tasks/${id}/message`, { text: 'hello' });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.match((await call<{ screen: string }>(paths.api, 'GET', `/tasks/${id}/screen`)).screen, /got hello/);
 });
 
 test('escapes paths for systemd', () => {

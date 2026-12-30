@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { isFinished, type Key, KEYS, type Task } from '@butler/shared';
+import { FREE_ANSWER, isFinished, type Key, KEYS, type Menu, type Task } from '@butler/shared';
 import type { Launch } from './agents/agent.ts';
 import { getAgent } from './agents/index.ts';
 import type { Store } from './store.ts';
@@ -15,6 +15,8 @@ export class Manager extends EventEmitter<{ task: [Task] }> {
   private readonly tmux: Tmux;
   private readonly launch: (taskId: string) => Launch;
   private readonly startupMs: number;
+  /** Tasks whose terminal showed a question at the last look. */
+  private readonly asking = new Set<string>();
 
   constructor(store: Store, tmux: Tmux, launch: (taskId: string) => Launch, startupMs = 8000) {
     super();
@@ -68,9 +70,52 @@ export class Manager extends EventEmitter<{ task: [Task] }> {
     return this.tmux.screen(id, scrollback);
   }
 
+  /** The question on the screen, if the agent has one. */
+  async menu(id: string): Promise<Menu | null> {
+    const read = getAgent(this.get(id).agent).readMenu;
+    return read ? read(await this.screen(id)) : null;
+  }
+
+  /** Answers the question on the screen. Fails if it is no longer there, so an answer never lands on another one. */
+  async choose(id: string, label: string): Promise<void> {
+    this.requireRunning(id);
+    const menu = await this.menu(id);
+    const index = menu?.options.findIndex((option) => option.label === label) ?? -1;
+    if (!menu || index < 0) throw new UserError('That question is gone. Look at the screen again.', 409);
+    await this.moveTo(id, menu, index);
+    await this.tmux.press(id, menu.options[index]!.checked === undefined ? 'Enter' : 'Space');
+  }
+
+  private async moveTo(id: string, menu: Menu, index: number): Promise<void> {
+    const steps = index - menu.selected;
+    if (steps === 0) return;
+    for (let i = 0; i < Math.abs(steps); i++) await this.tmux.press(id, steps > 0 ? 'Down' : 'Up');
+    // Programs redraw after a key. Check that the marker arrived before anything is confirmed.
+    for (let i = 0; i < 20; i++) {
+      if ((await this.menu(id))?.selected === index) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new UserError('Could not select that answer. Use the keys instead.', 409);
+  }
+
+  /** Forgets tasks that are over, along with their last screens. */
+  async clear(): Promise<Task[]> {
+    const open = await this.tmux.statuses();
+    for (const { id, state } of this.store.list()) {
+      if (!isFinished(state)) continue;
+      if (open.has(id)) await this.tmux.kill(id);
+      this.store.remove(id);
+    }
+    return this.list();
+  }
+
   async send(id: string, text: string): Promise<void> {
     this.requireRunning(id);
     if (!text.trim()) throw new UserError('The message is empty');
+    // Some questions take a written answer in a field among the options.
+    const menu = await this.menu(id).catch(() => null);
+    const field = menu?.options.findIndex(({ label }) => FREE_ANSWER.test(label)) ?? -1;
+    if (menu && field >= 0) await this.moveTo(id, menu, field);
     await this.tmux.type(id, text);
   }
 
@@ -111,7 +156,22 @@ export class Manager extends EventEmitter<{ task: [Task] }> {
       } else if (this.get(id).state === 'starting' && Date.now() - createdAt > this.startupMs) {
         // Agents can ask something before they report events, such as whether to trust the folder.
         this.update(id, { state: 'needs_input', detail: 'Waiting at startup. Check its screen.' });
+      } else if (status) {
+        await this.lookForQuestion(id).catch(() => {}); // its terminal may close meanwhile
       }
+    }
+  }
+
+  /** Agents report questions late, and do not report that one was answered. The screen shows both. */
+  private async lookForQuestion(id: string): Promise<void> {
+    const menu = await this.menu(id);
+    const { state, detail } = this.get(id);
+    if (isFinished(state)) return;
+    if (menu) {
+      this.asking.add(id);
+      if (state !== 'needs_input' || detail !== menu.question) this.update(id, { state: 'needs_input', detail: menu.question });
+    } else if (this.asking.delete(id) && state === 'needs_input') {
+      this.update(id, { state: 'working', detail: 'Got your answer' });
     }
   }
 
